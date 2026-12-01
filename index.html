@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>防吃灰 · Watch Radar</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#322e27;font:15px/1.65 system-ui,sans-serif}main{max-width:1040px;margin:auto;padding:20px clamp(16px,4vw,44px) 52px}header,.line,nav,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}header{padding-bottom:16px;border-bottom:1px solid #cbc5b8}header b{font:italic bold 23px Georgia,serif}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #cec8bb;border-radius:5px;background:#fffdf7;padding:6px 11px}button{cursor:pointer}button:hover{border-color:#756c59}button:disabled{opacity:.5;cursor:default}.primary,[aria-pressed=true]{background:#794330;color:white;border-color:#794330}.stats{margin:22px 0;color:#625c50}.stats b{color:#342e25;font:24px Georgia;margin-right:4px}.draw{background:#efe9db;border:1px solid #d8cfbc;padding:clamp(18px,4vw,36px);border-radius:8px}.draw h1{font:600 clamp(34px,6vw,54px)/1.2 Georgia,"Songti SC",SimSun,serif;margin:0 0 20px}label{display:grid;gap:3px;font-size:13px}.actions{align-items:flex-end}.ticket{margin-top:18px;border-top:1px dashed #b3a991;padding-top:14px}.ticket strong{font-size:21px}h2{font:600 25px Georgia,SimSun,serif;margin:28px 0 12px}nav{margin-bottom:16px}nav input{margin-left:auto;max-width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:12px}article{background:#fffdf8;border:1px solid #ddd7ca;border-radius:6px;padding:17px;display:flex;flex-direction:column;align-items:flex-start}article h3{font:600 23px Georgia,SimSun,serif;margin:10px 0 3px}article p{margin:7px 0 12px;flex:1}small{color:#675f53}.tag{padding:1px 7px;border-radius:3px;background:#e2e8dc}.t1{background:#e8ddce}.t2{background:#dfe8ea}.t3{background:#eddfdb}article button,footer button{font-size:13px}footer{margin-top:22px}dialog{border:1px solid #cfc6b4;border-radius:8px;width:min(410px,94vw);max-height:90vh;background:#fffdf7;color:inherit}dialog::backdrop{background:#30291f60}dialog h2{margin-top:4px}form{display:grid;gap:10px}textarea{resize:vertical}.pulse{animation:pulse .32s ease-out}@keyframes pulse{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+</style>
+<main><header><b>Watch Radar</b><div class="actions"><button id="add">+ 随手加一条</button><button id="export">导出 JSON</button></div></header>
+<p class="stats" id="stats"></p><section class="draw"><h1>今天看点啥？</h1><div class="actions"><label>类型<select id="type"></select></label><label>空闲时长<select id="duration"></select></label><label>当下心情<select id="mood"></select></label><button class="primary" id="pick">帮我抽一个</button></div><div id="ticket" aria-live="polite"></div></section>
+<h2>我的书影音</h2><nav><button id="todo">待看吃灰</button><button id="done">已看完</button><input id="search" type="search" placeholder="搜索作品、理由或短评" aria-label="搜索清单"></nav><section class="grid" id="cards"></section><footer><button id="reset">恢复示例清单</button> <small id="notice" role="status"></small></footer></main>
+<dialog id="modal"><form id="form"><h2 id="heading"></h2><div id="inputs" style="display:grid;gap:10px"></div><div class="actions"><button type="submit" class="primary">保存</button><button type="button" id="cancel">取消</button></div></form></dialog>
+<script src="data.js"></script><script>
+const $=id=>document.getElementById(id);
+const types=['电影','书籍','播客','剧集'], times=['30分钟内','1-2小时','长篇慢看'], moods=['轻松下饭','治愈放松','深度思考','通勤碎片','热血提神'];
+const defaults=window.DEFAULT_MEDIA_ITEMS, key='watch-radar.v1';
+let edits={},tab='todo',chosen='',submit;
+try{edits=JSON.parse(localStorage.getItem(key))||{}}catch{$('notice').textContent='浏览器存储不可用，可导出 JSON 留底。'}
+function items(){const map=new Map(defaults.map(r=>[r.id,r]));for(const [id,r] of Object.entries(edits)){if(r)map.set(id,r);else map.delete(id)}return [...map.values()]}
+function save(){try{localStorage.setItem(key,JSON.stringify(edits))}catch{$('notice').textContent='未能保存到浏览器，请导出 JSON。'}render()}
+function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+function button(text,fn){const b=node('button',text);b.onclick=fn;return b}
+function options(s,values){s.replaceChildren(...values.map(v=>new Option(v,v)))}
+for(const [id,values] of [['type',types],['duration',times],['mood',moods]]){options($(id),['不限',...values]);$(id).onchange=clearTicket}
+function clearTicket(){chosen='';$('ticket').replaceChildren();$('ticket').className=''}
+function card(r){const c=node('article','');c.append(node('small',r.type,'tag t'+types.indexOf(r.type)),node('h3',r.title),node('small',r.duration_label+' · '+r.moods.join(' / ')),node('p',r.status==='done'?r.review_note||'还没写短评':r.why_saved||'留给下一次有空时。'));
+const a=node('div','','actions');a.append(button(r.status==='done'?'改短评':'标为已看完',()=>review(r)));
+if(r.status==='done')a.append(button('放回待看',()=>{edits[r.id]={...r,status:'todo'};save()}));
+a.append(button('删除',()=>{if(confirm('删除《'+r.title+'》？')){edits[r.id]=null;save()}}));c.append(a);return c}
+function render(){const all=items(),done=all.filter(r=>r.status==='done').length;
+$('stats').replaceChildren();for(const [n,t] of [[all.length-done,'待看吃灰'],[done,'已消灭'],[all.length,'清单总数']])$('stats').append(node('b',n),t+'　 ');
+for(const t of ['todo','done'])$(t).setAttribute('aria-pressed',t===tab);
+const q=$('search').value.trim().toLowerCase();const list=all.filter(r=>r.status===tab&&[r.title,r.why_saved,r.review_note].join(' ').toLowerCase().includes(q));
+$('cards').replaceChildren(...(list.length?list.map(card):[node('p','这里还没有符合条件的作品。')]));
+if(!all.some(r=>r.id===chosen&&r.status==='todo'))clearTicket()}
+function draw(){const pool=items().filter(r=>r.status==='todo'&&[['type',r.type],['duration',r.duration_bucket]].every(([k,v])=>$(k).value==='不限'||$(k).value===v)&&($('mood').value==='不限'||r.moods.includes($('mood').value)));
+const choices=pool.length>1?pool.filter(r=>r.id!==chosen):pool,r=choices[Math.floor(Math.random()*choices.length)],box=$('ticket');box.replaceChildren();box.className='ticket';void box.offsetWidth;box.classList.add('pulse');
+if(!r){box.textContent='这组条件暂时没有待看作品，试试放宽一项。';return}chosen=r.id;box.append(node('strong',r.title),node('p',[r.type,r.duration_label,r.why_saved].filter(Boolean).join(' · ')));const a=node('div','','actions');const again=button('换一个',draw);again.disabled=pool.length<2;a.append(again,button('就看它（标为已看）',()=>review(r)));box.append(a)}
+function field(label,values,initial=''){const l=node('label',label),input=document.createElement(values?'select':'input');if(values)options(input,values);else input.value=initial;l.append(input);$('inputs').append(l);return input}
+function openForm(title){$('heading').textContent=title;$('inputs').replaceChildren();$('modal').showModal()}
+function review(r){openForm('《'+r.title+'》的一句短评');const note=field('看完感觉如何？（可留空）',null,r.review_note);note.focus();submit=()=>{edits[r.id]={...r,status:'done',review_note:note.value.trim()};return true}}
+const norm=s=>s.normalize('NFKC').trim().replace(/^《(.*)》$/,'$1').trim().toLowerCase();
+$('add').onclick=()=>{openForm('随手加一条');const title=field('作品名'),type=field('类型',types),time=field('打算花多久',times),mood=field('心情',moods),why=field('为什么收藏？（可留空）');title.required=true;title.focus();submit=()=>{if(!norm(title.value)||items().some(r=>norm(r.title)===norm(title.value))){title.setCustomValidity('请填写尚未收藏的作品名');title.reportValidity();title.oninput=()=>title.setCustomValidity('');return false}
+const id='local-'+crypto.randomUUID(),d=new Date();edits[id]={id,title:title.value.trim(),type:type.value,duration_label:'计划：'+time.value,duration_bucket:time.value,moods:[mood.value],why_saved:why.value.trim(),status:'todo',review_note:'',added_date:[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};tab='todo';$('search').value='';return true}}
+$('form').onsubmit=e=>{e.preventDefault();if(submit()){$('modal').close();save()}};
+$('cancel').onclick=()=>$('modal').close();for(const t of ['todo','done'])$(t).onclick=()=>{tab=t;render()};$('search').oninput=render;$('pick').onclick=draw;
+$('reset').onclick=()=>{if(confirm('清除本浏览器的增删和短评，重新载入 data.js？')){edits={};tab='todo';$('search').value='';for(const k of ['type','duration','mood'])$(k).selectedIndex=0;clearTicket();save()}};
+$('export').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(items(),null,2)],{type:'application/json'}));a.href=url;a.download='watch-radar.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};render();
+</script></html>
